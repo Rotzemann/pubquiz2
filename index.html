@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Pub‑Quiz</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="manifest" href="manifest.webmanifest">
+  <style>
+    :root{
+      --bg:#ffffff; --text:#111111; --muted:#6b7280; --tint:#0A84FF; --border:#e5e7eb; --panel:#f8f9fb;
+    }
+    @media (prefers-color-scheme: dark){
+      :root{ --bg:#0b0b0d; --text:#f5f5f7; --muted:#a1a1aa; --tint:#0A84FF; --border:#1f2330; --panel:#121317; }
+    }
+    *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+    html, body { height:100%; }
+    body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, Roboto, "Segoe UI", Helvetica, Arial, sans-serif; background:var(--bg); color:var(--text); }
+    .app { padding: calc(env(safe-area-inset-top,0px) + 8px) 14px calc(env(safe-area-inset-bottom,0px) + 12px); max-width: 900px; margin: 0 auto; }
+    .topbar { display:flex; align-items:center; gap:12px; }
+    .iconbtn { appearance:none; border:none; background:var(--panel); border:1px solid var(--border); padding:10px; border-radius:12px; font-size:16px; line-height:1; }
+    .timer { margin-left:auto; font-variant-numeric: tabular-nums; font-weight:700; font-size:22px; color: var(--tint); }
+    .question-area { height: 55vh; min-height: 320px; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; margin-top:10px; background:var(--panel); border:1px solid var(--border); border-radius:18px; padding: 18px; }
+    .question { font-size: clamp(22px, 6vw, 40px); font-weight: 700; letter-spacing: .2px; }
+    .answer { margin-top:10px; font-size: clamp(16px, 3.2vw, 22px); color:#10b981; display:none; }
+    .controls { display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; justify-content:center; }
+    .btn { appearance:none; border:none; border-radius:12px; padding:12px 16px; background:#e5efff; color:#0b1b3a; font-weight:600; box-shadow: 0 1px 0 rgba(0,0,0,.06) inset; }
+    .btn.primary { background: var(--tint); color:white; }
+    .btn.small { padding:8px 12px; font-size: 15px; }
+    .scores { margin-top:14px; display:grid; grid-template-columns: 1fr 1fr; gap:12px; align-items:stretch; }
+    .team { background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:8px; }
+    .team-name { font-weight:700; color:#2563eb; }
+    .pts { font-variant-numeric:tabular-nums; font-size: 40px; font-weight: 800; }
+    .incdec { display:flex; gap:8px; }
+    .meta { grid-column: 1 / -1; display:flex; justify-content:center; gap:12px; color:var(--muted); font-size:14px; }
+    .menu { position: fixed; top: calc(env(safe-area-inset-top,0px) + 56px); left: 14px; width: min(360px, 92vw); background: var(--panel); border:1px solid var(--border); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.12); padding: 12px; z-index: 20; }
+    .menu.hidden { display:none; }
+    .menu h3 { margin: 4px 4px 10px; font-size: 15px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+    label.select { display:block; margin: 8px 4px; font-size: 14px; color: var(--muted); }
+    select { width:100%; padding: 10px 12px; border-radius: 12px; border:1px solid var(--border); background: var(--bg); color: var(--text); }
+    .menu .btn.block { width:100%; margin:8px 0 0; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .hidden { display:none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <button id="menuBtn" class="iconbtn" aria-haspopup="true" aria-expanded="false">⌘</button>
+      <div class="timer" id="timer">—</div>
+    </header>
+
+    <main class="question-area" id="questionArea">
+      <div id="question" class="question">Tippe „Start“, um die Runde zu beginnen.</div>
+      <div id="answer" class="answer"></div>
+      <div class="controls">
+        <button id="startBtn" class="btn primary">Start</button>
+        <button id="revealBtn" class="btn">Antwort</button>
+        <button id="nextBtn" class="btn">Weiter</button>
+      </div>
+    </main>
+
+    <section class="scores">
+      <div class="team">
+        <div class="team-name">Team A</div>
+        <div class="pts" id="scoreA">0</div>
+        <div class="incdec">
+          <button class="btn small primary" data-score="A:+1">+1</button>
+          <button class="btn small" data-score="A:-1">−1</button>
+        </div>
+      </div>
+      <div class="team">
+        <div class="team-name">Team B</div>
+        <div class="pts" id="scoreB">0</div>
+        <div class="incdec">
+          <button class="btn small primary" data-score="B:+1">+1</button>
+          <button class="btn small" data-score="B:-1">−1</button>
+        </div>
+      </div>
+      <div class="meta">
+        <span id="roundBadge">—</span>
+        <span>•</span>
+        <span id="indexBadge">0/0</span>
+      </div>
+    </section>
+
+    <div id="menu" class="menu hidden" role="dialog" aria-label="Einstellungen">
+      <h3>Einstellungen</h3>
+      <label class="select">Runde
+        <select id="roundSelect"></select>
+      </label>
+      <label class="select">Sekunden pro Frage
+        <select id="seconds">
+          <option>15</option>
+          <option selected>20</option>
+          <option>30</option>
+          <option>45</option>
+          <option>60</option>
+        </select>
+      </label>
+      <button id="importBtn" class="btn block">Fragen importieren (CSV/JSON)</button>
+      <input id="importInput" class="hidden" type="file" accept=".csv,.json" />
+      <button id="resetScores" class="btn block">Punkte zurücksetzen</button>
+      <button id="addToHome" class="btn block">Zum Home‑Bildschirm</button>
+      <button id="closeMenu" class="btn block">Fertig</button>
+      <div class="muted" style="margin-top:8px">Tipp: In Safari öffnen → Teilen → „Zum Home‑Bildschirm“.</div>
+    </div>
+  </div>
+
+  <script>
+  // ======= Fragenpools (Starter) =======
+  const ROUNDS = [
+    { name: "Allgemeinwissen", questions: [
+      {q:"Welches ist das flächenmäßig größte Binnenland der Erde?", a:"Kasachstan"},
+      {q:"Welche Stadt wird als 'Wiege der Demokratie' bezeichnet?", a:"Athen"},
+      {q:"Wie heißt die Nachfolgeorganisation des Völkerbundes?", a:"Vereinte Nationen (UNO)"},
+      {q:"Welches Meer trennt Afrika von Europa bei Gibraltar?", a:"Atlantik (Straße von Gibraltar)"},
+      {q:"Welche Sprache hat weltweit die meisten Muttersprachler?", a:"Mandarin-Chinesisch"},
+      {q:"Welches Land hat die meisten Nachbarstaaten?", a:"China (zusammen mit Russland: 14)"},
+      {q:"Wie lautet das chemische Symbol für Quecksilber?", a:"Hg"},
+      {q:"Welcher Schriftsteller schuf 'Die Verwandlung'?", a:"Franz Kafka"},
+      {q:"Wie viele Zeitzonen hat Russland?", a:"11"},
+      {q:"Welches Enzym spaltet Milchzucker (Laktose)?", a:"Laktase"}
+    ]},
+    { name: "Wissenschaft & Natur", questions: [
+      {q:"Wie heißt das kleinste Knochen im menschlichen Körper?", a:"Steigbügel (im Ohr)"},
+      {q:"Welche Zahl steht für die Lichtgeschwindigkeit c in km/s (gerundet)?", a:"≈ 300.000 km/s"},
+      {q:"Welches Gas macht den größten Anteil der Erdatmosphäre aus?", a:"Stickstoff (≈78%)"},
+      {q:"Wie nennt man den Prozess der Pflanzenzuckerbildung aus CO2 und Wasser?", a:"Photosynthese"},
+      {q:"Wie viele Chromosomen hat der Mensch in seinen Körperzellen?", a:"46"},
+      {q:"Welches Teilchenmodell erklärt Elektronenbahnen als Wahrscheinlichkeitswolken?", a:"Orbitalmodell / Quantenmechanik"},
+      {q:"Welches Vitamin ist essentiell für die Blutgerinnung?", a:"Vitamin K"},
+      {q:"Wie nennt man die Lehre von den Fossilien?", a:"Paläontologie"},
+      {q:"Welches Metall ist in der Erdkruste am häufigsten?", a:"Aluminium"},
+      {q:"Wie heißt der Energiezyklus der Zelle in den Mitochondrien?", a:"Citratzyklus (Krebszyklus)"}
+    ]},
+    { name: "Geografie & Geschichte", questions: [
+      {q:"Welche Hauptstadt liegt am Fluss Tiber?", a:"Rom"},
+      {q:"Wie hieß Konstantinopel zuvor?", a:"Byzanz"},
+      {q:"Welches Reich regierte unter Mansa Musa im 14. Jh.?", a:"Mali-Reich"},
+      {q:"Welche Linie markiert die Nordgrenze der Tropen?", a:"Wendekreis des Krebses"},
+      {q:"Welche Insel ist die größte des Mittelmeers?", a:"Sizilien"},
+      {q:"Welches Jahr gilt als Beginn der Reformation durch Luther?", a:"1517"},
+      {q:"Welcher Kanal verbindet Atlantik und Pazifik in Mittelamerika?", a:"Panamakanal"},
+      {q:"Wie heißt die Handelsroute zwischen China und Mittelmeer in der Antike?", a:"Seidenstraße"},
+      {q:"Welche Stadt war Sitz des Reichstags im Heiligen Römischen Reich (zeitweise)?", a:"Regensburg"},
+      {q:"Wie heißt die älteste bekannte Schrift der Sumerer?", a:"Keilschrift"}
+    ]},
+    { name: "Kultur & Pop", questions: [
+      {q:"Wer komponierte die Oper 'Der Freischütz'?", a:"Carl Maria von Weber"},
+      {q:"Welche Epoche folgte in Europa auf die Gotik?", a:"Renaissance"},
+      {q:"Wie heißt das Ballett mit der 'Schwanenkönigin'?", a:"Schwanensee (Tschaikowski)"},
+      {q:"Welche Band veröffentlichte das Album 'The Dark Side of the Moon'?", a:"Pink Floyd"},
+      {q:"Welche Sprache ist Originalsprache von 'Don Quijote'?", a:"Spanisch"},
+      {q:"Wer malte 'Guernica'?", a:"Pablo Picasso"},
+      {q:"Welcher Regisseur drehte 'Inception'?", a:"Christopher Nolan"},
+      {q:"Wie heißt das älteste Filmfestival der Welt?", a:"Filmfestspiele von Venedig"},
+      {q:"Welche Tonart hat ein Stück mit zwei Kreuzen?", a:"D-Dur (bzw. h-Moll)"},
+      {q:"Wie lautet Shakespeares berühmte Liebestragödie zweier Häuser?", a:"Romeo und Julia"}
+    ]}
+  ];
+
+  // ========= State =========
+  let currentRound = 0, order = [], idx = 0, seconds = 20, countdown = null, revealed = false;
+
+  // ========= Elements =========
+  const els = {
+    question: document.getElementById('question'),
+    answer: document.getElementById('answer'),
+    timer: document.getElementById('timer'),
+    start: document.getElementById('startBtn'),
+    next: document.getElementById('nextBtn'),
+    reveal: document.getElementById('revealBtn'),
+    roundBadge: document.getElementById('roundBadge'),
+    indexBadge: document.getElementById('indexBadge'),
+    scoreA: document.getElementById('scoreA'),
+    scoreB: document.getElementById('scoreB'),
+    menuBtn: document.getElementById('menuBtn'),
+    menu: document.getElementById('menu'),
+    roundSelect: document.getElementById('roundSelect'),
+    seconds: document.getElementById('seconds'),
+    importBtn: document.getElementById('importBtn'),
+    importInput: document.getElementById('importInput'),
+    resetScores: document.getElementById('resetScores'),
+    addToHome: document.getElementById('addToHome'),
+    closeMenu: document.getElementById('closeMenu')
+  };
+
+  // ========= Build UI =========
+  function buildRoundUI(){
+    els.roundSelect.innerHTML = ROUNDS.map((r,i)=>`<option value="${i}">${i+1}. ${r.name} (${r.questions.length})</option>`).join('');
+    document.getElementById('roundBadge').textContent = '—';
+    document.getElementById('indexBadge').textContent = '0/0';
+  }
+  buildRoundUI();
+
+  // ========= Core logic =========
+  function shuffle(arr){ return arr.map(v=>[Math.random(), v]).sort((a,b)=>a[0]-b[0]).map(v=>v[1]); }
+
+  function startRound(){
+    currentRound = +els.roundSelect.value || 0;
+    seconds = +els.seconds.value || 20;
+    order = shuffle([...Array(ROUNDS[currentRound].questions.length).keys()]);
+    idx = 0; revealed = false;
+    els.roundBadge.textContent = `${currentRound+1}: ${ROUNDS[currentRound].name}`;
+    showQuestion();
+  }
+
+  function showQuestion(){
+    clearInterval(countdown);
+    const total = ROUNDS[currentRound].questions.length;
+    if(total === 0){ els.question.textContent = 'Keine Fragen in dieser Runde.'; return; }
+    const qi = order[idx];
+    const item = ROUNDS[currentRound].questions[qi];
+    els.question.textContent = item.q;
+    els.answer.textContent = 'Antwort: ' + item.a;
+    els.answer.style.display = 'none'; revealed = false;
+    els.indexBadge.textContent = (idx+1) + '/' + total;
+    let t = seconds; els.timer.textContent = String(t);
+    countdown = setInterval(()=>{
+      t--; els.timer.textContent = String(t);
+      if(t <= 0){ reveal(); }
+    }, 1000);
+  }
+
+  function reveal(){
+    if(revealed) return;
+    revealed = true;
+    clearInterval(countdown);
+    els.answer.style.display = 'block';
+    els.timer.textContent = '⏰';
+  }
+
+  function next(){
+    if(idx < order.length - 1){ idx++; showQuestion(); }
+    else {
+      clearInterval(countdown);
+      els.question.textContent = 'Runde beendet! Öffne das Menü (⌘), um eine neue Runde zu wählen.';
+      els.answer.style.display = 'none';
+      els.indexBadge.textContent = order.length + '/' + order.length;
+      els.timer.textContent = '—';
+    }
+  }
+
+  // ========= Events =========
+  els.start.addEventListener('click', startRound);
+  els.next.addEventListener('click', next);
+  els.reveal.addEventListener('click', reveal);
+  document.addEventListener('click', (e)=>{
+    const val = e.target?.getAttribute?.('data-score');
+    if(!val) return;
+    const [team, op] = val.split(':');
+    const el = team === 'A' ? els.scoreA : els.scoreB;
+    const cur = parseInt(el.textContent, 10) || 0;
+    el.textContent = Math.max(0, cur + (op === '+1' ? 1 : -1));
+  });
+
+  // ===== Menu =====
+  function toggleMenu(show){
+    if(show === undefined){ show = els.menu.classList.contains('hidden'); }
+    if(show){ els.menu.classList.remove('hidden'); els.menuBtn.setAttribute('aria-expanded','true'); }
+    else { els.menu.classList.add('hidden'); els.menuBtn.setAttribute('aria-expanded','false'); }
+  }
+  els.menuBtn.addEventListener('click', ()=>toggleMenu(true));
+  els.closeMenu.addEventListener('click', ()=>toggleMenu(false));
+
+  els.roundSelect.addEventListener('change', ()=>{ currentRound = +els.roundSelect.value; });
+  els.seconds.addEventListener('change', ()=>{ seconds = +els.seconds.value; });
+
+  els.resetScores.addEventListener('click', ()=>{
+    els.scoreA.textContent = '0'; els.scoreB.textContent = '0';
+  });
+
+  els.addToHome.addEventListener('click', ()=>{
+    alert('In Safari: Teilen → „Zum Home‑Bildschirm“.');
+  });
+
+  // ===== Import (CSV/JSON) =====
+  els.importBtn.addEventListener('click', ()=> els.importInput.click());
+  els.importInput.addEventListener('change', async ()=>{
+    const file = els.importInput.files[0]; if(!file) return;
+    const text = await file.text();
+    try {
+      if(file.name.toLowerCase().endswith?.('.json') || file.type === 'application/json'){
+        const data = JSON.parse(text);
+        if(!Array.isArray(data)) throw new Error('JSON: Array von Kategorien erwartet.');
+        loadData(data);
+        alert('JSON mit '+data.length+' Kategorien geladen.');
+      } else {
+        const arr = parseCSV(text);
+        loadData(arr);
+        alert('CSV importiert: '+arr.length+' Kategorien.');
+      }
+    } catch(err){
+      alert('Import fehlgeschlagen: ' + err.message);
+    } finally {
+      els.importInput.value = '';
+    }
+  });
+
+  function parseCSV(csv){
+    // Sehr einfache CSV-Logik (Kommas als Trenner). Für komplexe Fälle lieber JSON verwenden.
+    const lines = csv.split(/\r?\n/).filter(l => l.trim().length);
+    let start = 0;
+    const head = lines[0].toLowerCase();
+    if(head.includes('kategorie') && head.includes('frage') && head.includes('antwort')) start = 1;
+    const map = new Map();
+    for(let i=start;i<lines.length;i++){
+      const parts = splitCSVLine(lines[i]);
+      if(parts.length < 3) continue;
+      const cat = parts[0].trim(), q = parts[1].trim(), a = parts.slice(2).join(',').trim();
+      if(!map.has(cat)) map.set(cat, []);
+      map.get(cat).push({q, a});
+    }
+    return [...map.entries()].map(([name,questions])=>({name,questions}));
+  }
+  function splitCSVLine(line){
+    const out = []; let cur = ''; let inQuotes = false;
+    for(let i=0;i<line.length;i++){
+      const ch = line[i];
+      if(ch === '"'){ inQuotes = !inQuotes; continue; }
+      if(ch === ',' && !inQuotes){ out.push(cur); cur = ''; continue; }
+      cur += ch;
+    }
+    out.push(cur);
+    return out;
+  }
+
+  function loadData(arr){
+    ROUNDS.length = 0; arr.forEach(x=>ROUNDS.push(x));
+    buildRoundUI();
+    els.question.textContent = 'Daten geladen. Tippe „Start“.';
+    els.answer.style.display = 'none';
+    idx = 0; order = []; revealed = false;
+  }
+
+  // ===== PWA =====
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', ()=>{
+      navigator.serviceWorker.register('./sw.js').catch(console.warn);
+    });
+  }
+  </script>
+</body>
+</html>
